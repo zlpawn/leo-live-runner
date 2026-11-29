@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
+import './updater.js';
 
 export const SHRIMP_LIVE_DIR = path.join(os.homedir(), '.shrimp', 'skills', 'live-inspector');
 
