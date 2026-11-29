@@ -13,7 +13,7 @@ node <skillDir>/scripts/cli/index.mjs <command>
 ## 核心机制与架构
 
 - **桥接服务（Bridge Server）**：监听本地端口（默认 `127.0.0.1:19526`，扩展默认同时兼听 `19526` 与 `19527` 双端口），负责分发命令队列并接收 Chrome 扩展回传的结果。
-- **Chrome 扩展（Extension）**：常驻浏览器后台，通过长轮询消费命令。在目标页面上结合 **CDP（Chrome DevTools Protocol 原生可信输入事件）** 与 DOM 树完成高保真操作。可在扩展「高级设置」中可视化修改 Bridge 地址与端口；若开启 Shrimp 本地网关（默认 `8787`），自动渐进式呈现网关配置与数据导出。
+- **Chrome 扩展（Extension）**：常驻浏览器后台，通过长轮询消费命令。交互操作默认采用纯静默 Scripting 优先派发并自检状态（消灭全窗口“正在调试”弹窗），失败时自动瞬时附加 **CDP（Chrome DevTools Protocol 原生可信输入事件）** 物理兜底并立即释放；也可在 `click` / `fill` / `press` 中传入 `--cdp` 强制物理事件。可在扩展「高级设置」中可视化修改 Bridge 地址与端口；若开启 Shrimp 本地网关（默认 `8787`），自动渐进式呈现网关配置与数据导出。
 - **任务组与窗口隔离**：默认**新开独立窗口**（`sameWindow: false`）执行自动化，与用户当前正在浏览操作的窗口互不干扰。独立窗口与用户窗口共享同一 Chrome profile，所有 Cookie、LocalStorage 及登录态直接可用。
 - **按需启动与无感保活**：操作浏览器的命令发现桥接没开，会自动在后台拉起并等扩展连上（需要 Chrome 已打开）。桥接连续 10 分钟没有收到命令就自动退出；扩展的轮询和心跳不算命令。`health`、`doctor` 只检查，不会启动桥接。
 
@@ -29,15 +29,15 @@ node <skillDir>/scripts/cli/index.mjs <command>
 - **重载扩展**：`ext-reload`（当后台扩展更新后，无需重启 Chrome 即可重新加载扩展）。
 
 ### 2. 任务生命周期与标签页管理
-- **开启或复用任务组**：`start-task --title "browser-task"`（默认新开独立窗口，不干扰用户浏览；同窗口执行加 `--same-window=true`）
+- **开启或复用任务组**：`start-task --title "中文任务名"`（默认在不干扰用户主窗口的前提下，新建并持久复用**同一个** AI 专属浏览器窗口；如需强制再开一个新窗口加 `--force-new-window`，同窗口执行加 `--same-window=true`）
 - **查看所有标签页**：`tabs`
-- **接管指定标签页**：`claim --tabId=<tabId>`（会控制已有页面，慎用；`start-task` 的 `about:blank` 占位页若未使用，会在接管或 `end-task` 时自动关闭）
+- **接管指定标签页**：`claim --tabId=<tabId>`（会控制已有页面，慎用；`start-task` 的 `about:blank` 占位页若未使用，会在接管或 `end-task` 时自动清理）
 - **关闭指定标签页**：`close-tab <tabId>`
 - **导航、新标签与刷新**：
   - `goto "https://example.com"`
   - `new-tab "https://example.com"`（强制新开加 `--force`）
   - `reload`（跳过缓存加 `--bypass-cache`）
-- **结束任务**：`end-task`（同时关闭整个任务标签组加 `--close-group`）
+- **结束任务**：`end-task`（默认自动解散当前任务的中文分组标签，并仅关闭任务自建的 `createdTabIds` 页面；专属窗口无其他页面时保留 1 个干净空白页保活，不误关用户原有页面；如需保留分组加 `--close-group=false`，保留页面加 `--close-tabs=false`，连专属窗口一起关闭加 `--close-window`）
 
 ### 3. 页面感知与通用数据抓取
 - **高密度 DOM 快照**：
@@ -55,17 +55,20 @@ node <skillDir>/scripts/cli/index.mjs <command>
   - `eval --file "/path/to/extract.js"`：**强烈推荐**。将页面抽取逻辑写成单独 JS 文件通过 `--file` 执行，返回结构化 JSON，彻底避免命令行引号转义和中文破坏。
 
 ### 4. 复杂元素交互与控制
-- **点击元素（原生 CDP 可信物理事件，支持 ref / text / sel / target；重名可用 `--within` 限定容器或 `--nth` 指定序号，歧义报错会附带候选列表 `candidates`）**：
+- **点击元素（默认采用纯静默 Scripting 派发，零弹窗、零调试黄条打扰；失败自动 CDP 物理兜底并瞬时释放；支持 `--cdp` 强制物理事件；支持 ref / text / sel / target；重名可用 `--within` 限定容器或 `--nth` 指定序号，歧义报错会附带候选列表 `candidates`）**：
   - `click --ref 10`（最简推荐）
   - `click --text "进入配置"`
   - `click --text "领域空间" --within ".ant-menu"`（或 `--nth 0`）
   - `click --sel "button.submit"`
   - `click --target '{"kind":"ref","ref":10}'`
-- **表单填写（兼容 React/Vue 受控组件，支持 `--within` / `--nth` / `--blur` 失焦校验）**：
+  - `click --ref 10 --cdp`（强制物理 CDP 点击）
+- **表单填写（默认采用纯静默 Scripting + 原生 Setter 穿透并回读校验，无感无弹窗；校验失败自动 CDP 兜底；兼容 React/Vue 受控组件与 FormStore，支持 `--within` / `--nth` / `--blur` 失焦校验；支持 `--cdp` 强制物理输入）**：
   - `fill --ref 10 --val "admin" --blur`
   - `fill --sel "#input" --within ".ant-modal" --val "admin" --blur`
-- **键盘按键（原生 CDP `Input.dispatchKeyEvent`，`isTrusted: true`）**：
+  - `fill --sel "#input" --val "admin" --cdp`（强制物理 CDP 输入）
+- **键盘按键（支持 `--cdp` 强制原生 CDP `Input.dispatchKeyEvent`，`isTrusted: true`）**：
   - `press Enter --sel "input[placeholder*='搜索']"`：完全支持回车查询、Tag 标签确认与快捷键触发。
+  - `press Enter --sel "input[placeholder*='搜索']" --cdp`：强制使用物理 CDP 按键事件。
 - **文件上传（原生 CDP `DOM.setFileInputFiles`，绕过系统弹窗）**：
   - 单文件：`upload "/path/to/file.png"`
   - 多文件批量：`upload "/path/to/file1.png" "/path/to/file2.png"`
@@ -170,9 +173,9 @@ cli cookies --url "https://media.example.com" --open-if-missing --format txt --o
    - 复杂浮层兜底派发：`eval "document.querySelector('.ant-select-selector').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))"`。
 
 3. **模态弹窗/遮罩层拦截物理点击 (Modal Wrap Interception)**：
-   - **现象**：`click` 返回成功但界面未响应或未关闭。
-   - **根因**：`click` 采用 CDP 原生可信物理事件（`isTrusted: true`），遵循 Chromium 真实 Hit-Testing。若组件库（如 `ant-modal-wrap`）在销毁/切换时残留了透明遮罩，点击会落在遮罩上（可通过 `eval "document.elementFromPoint(x, y)"` 验证顶层命中元素）。
-   - **对策**：刷新页面可清除残存遮罩；或通过 `eval "document.querySelector('...').click()"` 绕过物理 Hit-Testing 直接派发。
+   - **现象**：`click --cdp`（或物理 CDP 兜底时）返回成功但界面未响应或未关闭。
+   - **根因**：使用 `--cdp` 物理事件（`isTrusted: true`）时遵循 Chromium 真实 Hit-Testing。若组件库（如 `ant-modal-wrap`）在销毁/切换时残留了透明遮罩，点击会落在遮罩上（可通过 `eval "document.elementFromPoint(x, y)"` 验证顶层命中元素）。
+   - **对策**：优先使用默认静默模式（Scripting 派发不受视觉遮罩阻挡），或刷新页面清除残存遮罩、通过 `eval "document.querySelector('...').click()"` 直接派发。
 
 4. **eval 脚本变量作用域与结果解析**：
    - `eval` 默认通过 IIFE 闭包执行脚本，因此即使连续多次使用 `const x = 1;` 声明变量，也不会污染全局命名空间，彻底规避 `Identifier '...' has already been declared` 异常。

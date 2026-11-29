@@ -23,10 +23,16 @@ import { LanternServer } from "./server.mjs";
 const BOOLEAN_FLAGS = new Set([
   "same-window",
   "samewindow",
+  "force-new-window",
+  "forcenewwindow",
   "focus",
   "force",
   "close-group",
   "closegroup",
+  "close-tabs",
+  "closetabs",
+  "close-window",
+  "closewindow",
   "bypass-cache",
   "bypasscache",
   "full-page",
@@ -55,9 +61,18 @@ const PARAM_ALIASES = new Map([
   ["same-window", "sameWindow"],
   ["samewindow", "sameWindow"],
   ["sameWindow", "sameWindow"],
+  ["force-new-window", "forceNewWindow"],
+  ["forcenewwindow", "forceNewWindow"],
+  ["forceNewWindow", "forceNewWindow"],
   ["close-group", "closeGroup"],
   ["closegroup", "closeGroup"],
   ["closeGroup", "closeGroup"],
+  ["close-tabs", "closeTabs"],
+  ["closetabs", "closeTabs"],
+  ["closeTabs", "closeTabs"],
+  ["close-window", "closeWindow"],
+  ["closewindow", "closeWindow"],
+  ["closeWindow", "closeWindow"],
   ["timeout-ms", "timeoutMs"],
   ["timeoutMs", "timeoutMs"],
   ["idle-ms", "idleMs"],
@@ -553,6 +568,7 @@ export async function executeCommand(command, params = {}, positional = [], opti
             color: params.color,
             sameWindow: params.sameWindow !== undefined ? asBool(params.sameWindow) : undefined,
             focus: params.focus !== undefined ? asBool(params.focus) : undefined,
+            forceNewWindow: params.forceNewWindow !== undefined ? asBool(params.forceNewWindow) : undefined,
           }),
         },
         options
@@ -585,6 +601,8 @@ export async function executeCommand(command, params = {}, positional = [], opti
           type: COMMAND_TYPES.TASK_END,
           params: definedParams({
             closeGroup: params.closeGroup !== undefined ? asBool(params.closeGroup) : undefined,
+            closeTabs: params.closeTabs !== undefined ? asBool(params.closeTabs) : undefined,
+            closeWindow: params.closeWindow !== undefined ? asBool(params.closeWindow) : undefined,
           }),
         },
         options
@@ -641,6 +659,7 @@ export async function executeCommand(command, params = {}, positional = [], opti
       const nth = params.nth !== undefined ? Number(params.nth) : undefined;
       if (!hasTarget && !text && !selector) throw new Error("A target is required for 'click'");
       const target = params.target || (hasRef ? { kind: "ref", ref: Number(params.ref), generation: params.generation } : undefined);
+      const cdp = params.cdp !== undefined ? asBool(params.cdp) : undefined;
       const res = await requestBridge(
         "/cmd",
         "POST",
@@ -648,8 +667,8 @@ export async function executeCommand(command, params = {}, positional = [], opti
           type: COMMAND_TYPES.DOM_CLICK,
           params: definedParams(
             target
-              ? { tabId: params.tabId, target }
-              : { tabId: params.tabId, text, selector, within, nth }
+              ? { tabId: params.tabId, target, cdp }
+              : { tabId: params.tabId, text, selector, within, nth, cdp }
           ),
         },
         options
@@ -678,6 +697,7 @@ export async function executeCommand(command, params = {}, positional = [], opti
       if (!selector && !target) throw new Error("A target is required for 'fill'");
       if (value === undefined) throw new Error("--val or value is required for 'fill'");
       const blur = params.blur ? true : undefined;
+      const cdp = params.cdp !== undefined ? asBool(params.cdp) : undefined;
       return await requestBridge(
         "/cmd",
         "POST",
@@ -685,8 +705,8 @@ export async function executeCommand(command, params = {}, positional = [], opti
           type: COMMAND_TYPES.DOM_FILL,
           params: definedParams(
             target
-              ? { tabId: params.tabId, target, value: String(value), blur }
-              : { tabId: params.tabId, selector, within, nth, value: String(value), blur }
+              ? { tabId: params.tabId, target, value: String(value), blur, cdp }
+              : { tabId: params.tabId, selector, within, nth, value: String(value), blur, cdp }
           ),
         },
         options
@@ -793,16 +813,18 @@ export async function executeCommand(command, params = {}, positional = [], opti
     case "press": {
       const key = params.key || positional[0];
       if (!key) throw new Error("Key argument required for 'press'");
+      const cdp = params.cdp !== undefined ? asBool(params.cdp) : undefined;
       return await requestBridge(
         "/cmd",
         "POST",
         {
           type: COMMAND_TYPES.DOM_PRESS,
-          params: {
+          params: definedParams({
             key,
             selector: params.selector || params.sel,
             tabId: params.tabId,
-          },
+            cdp,
+          }),
         },
         options
       );
@@ -1012,9 +1034,9 @@ Commands:
   start [--port N]               Start the bridge if needed and wait for the extension
   health                         Check bridge and extension status
   doctor                         Diagnostic report
-  start-task [--title T] [--same-window] Start or reuse Agent task (default: dedicated window, sameWindow=false)
+  start-task [--title T] [--same-window] [--force-new-window] Start or reuse Agent task (default: reuses one dedicated Agent window, sameWindow=false)
   claim --tabId ID               Claim explicit tab into Agent task group
-  end-task [--close-group]       End active Agent task
+  end-task [--close-group=false] [--close-tabs=false] [--close-window] End active Agent task (ungroups & closes task-created tabs by default; keeps dedicated window alive via blank tab unless --close-window)
   tabs                           List open browser tabs
   new-tab <url> [--force]        Navigate claimed tab (or create first/forced tab)
   goto <url> [--tabId ID]        Navigate claimed or task-owned tab

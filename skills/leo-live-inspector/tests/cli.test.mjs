@@ -657,3 +657,163 @@ test("CLI: setup command deploys extension and returns guide", async () => {
   assert.ok(Array.isArray(res.guide));
   assert.ok(res.guide.length >= 3);
 });
+
+test("CLI: click and find forward --within and --nth scope and preserve ambiguous candidates", async () => {
+  const bridge = new LanternServer({ port: 0 });
+  await bridge.start();
+  try {
+    await postJson(`http://127.0.0.1:${bridge.port}/ext/hello`, { id: "cli-scope-ext" });
+
+    const pollFind = getJson(`http://127.0.0.1:${bridge.port}/ext/poll?waitMs=5000`);
+    const findPromise = executeCommand("find", { text: "领域空间", within: ".ant-menu", nth: "0" }, [], { port: bridge.port });
+    const pollFindRes = await pollFind;
+    assert.deepEqual(pollFindRes.body.cmd.params.target, {
+      kind: "semantic",
+      text: "领域空间",
+      match: "contains",
+      within: ".ant-menu",
+      nth: 0,
+    });
+    await postJson(`http://127.0.0.1:${bridge.port}/ext/result`, {
+      id: pollFindRes.body.cmd.id,
+      ok: true,
+      result: { elements: [] },
+    });
+    await findPromise;
+
+    const pollClick = getJson(`http://127.0.0.1:${bridge.port}/ext/poll?waitMs=5000`);
+    const clickPromise = executeCommand("click", { text: "领域空间", within: ".ant-menu", nth: "1" }, [], { port: bridge.port });
+    const pollClickRes = await pollClick;
+    assert.equal(pollClickRes.body.cmd.type, "dom.click");
+    assert.equal(pollClickRes.body.cmd.params.within, ".ant-menu");
+    assert.equal(pollClickRes.body.cmd.params.nth, 1);
+    await postJson(`http://127.0.0.1:${bridge.port}/ext/result`, {
+      id: pollClickRes.body.cmd.id,
+      ok: true,
+      result: {
+        clicked: false,
+        reason: "ambiguous_match",
+        matches_n: 2,
+        candidates: [{ ref: 5, tag: "a", selector: "a.menu-item" }],
+      },
+    });
+    const clickRes = await clickPromise;
+    assert.equal(clickRes.ok, false);
+    assert.equal(clickRes.candidates.length, 1);
+  } finally {
+    await bridge.stop();
+  }
+});
+
+test("CLI: click, fill, press, and eval forward --cdp option to bridge", async () => {
+  const bridge = new LanternServer({ port: 0 });
+  await bridge.start();
+  try {
+    await postJson(`http://127.0.0.1:${bridge.port}/ext/hello`, { id: "cli-cdp-ext" });
+
+    // Click with --cdp
+    const pollClick = getJson(`http://127.0.0.1:${bridge.port}/ext/poll?waitMs=5000`);
+    const clickPromise = executeCommand("click", { text: "提交", cdp: true }, [], { port: bridge.port });
+    const clickReq = await pollClick;
+    assert.equal(clickReq.body.cmd.type, "dom.click");
+    assert.equal(clickReq.body.cmd.params.cdp, true);
+    await postJson(`http://127.0.0.1:${bridge.port}/ext/result`, {
+      id: clickReq.body.cmd.id,
+      ok: true,
+      result: { clicked: true, method: "cdp", cdp: true },
+    });
+    const clickRes = await clickPromise;
+    assert.equal(clickRes.result.cdp, true);
+
+    // Fill with --cdp
+    const pollFill = getJson(`http://127.0.0.1:${bridge.port}/ext/poll?waitMs=5000`);
+    const fillPromise = executeCommand("fill", { sel: "#username", val: "leo", cdp: true }, [], { port: bridge.port });
+    const fillReq = await pollFill;
+    assert.equal(fillReq.body.cmd.type, "dom.fill");
+    assert.equal(fillReq.body.cmd.params.cdp, true);
+    await postJson(`http://127.0.0.1:${bridge.port}/ext/result`, {
+      id: fillReq.body.cmd.id,
+      ok: true,
+      result: { verified: true, actual: "leo", method: "cdp", cdp: true },
+    });
+    const fillRes = await fillPromise;
+    assert.equal(fillRes.result.cdp, true);
+
+    // Press with --cdp
+    const pollPress = getJson(`http://127.0.0.1:${bridge.port}/ext/poll?waitMs=5000`);
+    const pressPromise = executeCommand("press", { key: "Enter", cdp: true }, [], { port: bridge.port });
+    const pressReq = await pollPress;
+    assert.equal(pressReq.body.cmd.type, "dom.press");
+    assert.equal(pressReq.body.cmd.params.cdp, true);
+    await postJson(`http://127.0.0.1:${bridge.port}/ext/result`, {
+      id: pressReq.body.cmd.id,
+      ok: true,
+      result: { pressed: true, cdp: true },
+    });
+    const pressRes = await pressPromise;
+    assert.equal(pressRes.result.cdp, true);
+
+    // Eval with --cdp
+    const pollEval = getJson(`http://127.0.0.1:${bridge.port}/ext/poll?waitMs=5000`);
+    const evalPromise = executeCommand("eval", { script: "1+1", cdp: true }, [], { port: bridge.port });
+    const evalReq = await pollEval;
+    assert.equal(evalReq.body.cmd.type, "page.eval");
+    assert.equal(evalReq.body.cmd.params.cdp, true);
+    await postJson(`http://127.0.0.1:${bridge.port}/ext/result`, {
+      id: evalReq.body.cmd.id,
+      ok: true,
+      result: { evalResult: 2, hasResult: true, resultType: "number" },
+    });
+    const evalRes = await evalPromise;
+    assert.equal(evalRes.evalResult, 2);
+  } finally {
+    await bridge.stop();
+  }
+});
+
+test("CLI: start-task forwards --force-new-window to bridge", async () => {
+  const bridge = new LanternServer({ port: 0 });
+  await bridge.start();
+  try {
+    await postJson(`http://127.0.0.1:${bridge.port}/ext/hello`, { id: "cli-win-ext" });
+    const poll = getJson(`http://127.0.0.1:${bridge.port}/ext/poll?waitMs=5000`);
+    const p = executeCommand("start-task", { title: "新窗口任务", "force-new-window": true }, [], { port: bridge.port });
+    const req = await poll;
+    assert.equal(req.body.cmd.type, "task.start");
+    assert.equal(req.body.cmd.params.title, "新窗口任务");
+    assert.equal(req.body.cmd.params.forceNewWindow, true);
+    await postJson(`http://127.0.0.1:${bridge.port}/ext/result`, {
+      id: req.body.cmd.id,
+      ok: true,
+      result: { started: true },
+    });
+    const res = await p;
+    assert.equal(res.result.started, true);
+  } finally {
+    await bridge.stop();
+  }
+});
+
+test("CLI: end-task forwards --close-tabs=false and --close-window to bridge", async () => {
+  const bridge = new LanternServer({ port: 0 });
+  await bridge.start();
+  try {
+    await postJson(`http://127.0.0.1:${bridge.port}/ext/hello`, { id: "cli-end-ext" });
+    const poll = getJson(`http://127.0.0.1:${bridge.port}/ext/poll?waitMs=5000`);
+    const p = executeCommand("end-task", { "close-tabs": "false", "close-window": true }, [], { port: bridge.port });
+    const req = await poll;
+    assert.equal(req.body.cmd.type, "task.end");
+    assert.equal(req.body.cmd.params.closeTabs, false);
+    assert.equal(req.body.cmd.params.closeWindow, true);
+    await postJson(`http://127.0.0.1:${bridge.port}/ext/result`, {
+      id: req.body.cmd.id,
+      ok: true,
+      result: { ended: true, closedWindow: true },
+    });
+    const res = await p;
+    assert.equal(res.result.ended, true);
+    assert.equal(res.result.closedWindow, true);
+  } finally {
+    await bridge.stop();
+  }
+});
