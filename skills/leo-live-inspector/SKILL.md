@@ -1,6 +1,6 @@
 ---
 name: leo-live-inspector
-description: 线上与测试环境全场景数据探查、全链路排障与配置/基建协同治理中枢。涵盖：(1) FAST/Kibana 日志检索、出入参抓取与 500 排查；(2) TraceId 链路回溯与 Mermaid 时序图；(3) 灯塔 ARMS 前端监控（异常榜、ViewId 追踪、Web Vitals 性能、API 慢请求）；(4) Apollo 配置探查、发布轨迹与变更参谋；(5) ES 搜索云、Luke 权限中心、白鸽网关、UC 组织画像与测试账号治理；(6) Kafka 探查、Dinsight 大数据查数、CI/CD 部署闭环；(7) ONES 研发管理平台的需求/缺陷/排期查询与两阶段确认式协作（新建需求、提缺陷、改排期）；(8) 排查流程沉淀。用于线上/测试环境排障、查日志、追链路、查改配置、中台基建治理与研发过程协作。
+description: 线上与测试环境全场景数据探查、全链路排障与配置/基建协同治理中枢。涵盖：(1) FAST/Kibana 日志检索、出入参抓取与 500 排查；(2) TraceId 链路回溯与 Mermaid 时序图；(3) 灯塔 ARMS 前端监控（异常榜、ViewId 追踪、Web Vitals 性能、API 慢请求）；(4) Apollo 配置探查、发布轨迹与变更参谋；(5) ES 搜索云、Luke 权限中心、白鸽网关、UC 组织画像与测试账号治理；(6) Kafka 探查、Dinsight 大数据查数、CI/CD 部署闭环；(7) ONES 研发管理平台的需求/缺陷/排期查询与两阶段确认式协作（新建需求、提缺陷、改排期）；(8) 排查流程沉淀；(9) Bella OpenAPI 账单与调用成本，按密钥和日期查日成本、月成本、单次成本与调用次数。用于线上/测试环境排障、查日志、追链路、查改配置、中台基建治理与研发过程协作。
 ---
 
 # 🔍 Leo Live Inspector (线上数据探查、日志检索、Trace 链路透视与协同治理中枢)
@@ -89,6 +89,8 @@ description: 线上与测试环境全场景数据探查、全链路排障与配�
 | **“打开测试环境控制台（可选独立网页入口）”** | `node scripts/deploy_web.js --open` | 幂等启动独立模块化控制台 (`scripts/web_console/`)：支持首页近三周工时、ONES 研发协作、部署合流、日志、Apollo、写操作预检确认与 18 项凭据台账 | [deploy-web-guide.md](references/deploy-web-guide.md) |
 | **“把 smart-customer-service 部署到线上/生产环境”** | **执行发布参谋模式 (坚决拦截生产直写)** | **严禁自动化生产部署！** 交付《部署参谋单》与服务云直达链接 | [ci-deploy-guide.md](references/ci-deploy-guide.md) |
 | **“用 Dinsight 查近 7 天北京成交量”** | `node scripts/dinsight_query.js "近7天北京成交量"` | 自然语言查数结论，含工具调用与 SSE 摘要 | [dinsight-query-guide.md](references/dinsight-query-guide.md) |
+| **“查家装智慧工地/整洁度的日成本、月成本、单次成本和每天调用次数”** | `node scripts/bella_billing_query.js report "家装智慧工地/整洁度" --month 2026-11` 或 `--from 2026-12-01 --to 2026-12-03` | 月账单、日账单、日志单次成本与每日条数。日账单只覆盖本月 1 日至昨天；日志费用达到条数上限时不是全天成本 | [bella-billing-guide.md](references/bella-billing-guide.md) |
+| **“Bella 有哪些 key / 家装智慧工地下面有哪些子 key”** | `node scripts/bella_billing_query.js keys 家装` | 主 key 与可直接计费的子 key | [bella-billing-guide.md](references/bella-billing-guide.md) |
 | **“在这个页面上抓数据 / 测一下 / 导出长图”** | `node scripts/cli/index.mjs state` / `eval` / `screenshot` / `net-start` | 驱动真实 Chrome 执行结构化数据抓取与 API 嗅探 (线上一律只读) | [browser-guide.md](references/browser-guide.md) |
 | **“查下钥匙箱 860734086841437 腾讯云状态与最新报文”** | `node scripts/tencent_iot_query.js 860734086841437 -n 5` | 设备在线状态、核心已订阅 Topic 报文解码与流转明细 | [tencent-iot-guide.md](references/tencent-iot-guide.md) |
 | **“查设备 861993... 硬件/嵌入式测试流水 / AT 指令 / 查死机”** | `node scripts/device_log_query.js --imei <IMEI> [-n 50]` | 格式化**硬件端/单片机**底层测试流水与时序表格（默认查测试库，支持模组 AT 状态与 Crash 现场提取） | [database-guide.md](references/database-guide.md) |
@@ -167,7 +169,7 @@ flowchart TD
 
 - **内生中继机制**：默认复用本地 `~/.shrimp/skills/live-inspector/` 下的缓存凭据；仅在凭据缺失或明确鉴权失败时，通过 `127.0.0.1:19526` 本地桥接从已加载的 Chrome 扩展（**Leo cookie.txt Locally**，版本 ≥ 1.3.15）静默同步；
 - **扩展安装与卡片交互**：若检测到扩展未安装或离线，AI 严禁私自弹窗，必须优先向聊天框推送**带选项的原生确认卡片**（宿主若有提问/选择工具则优先调用，降级则自适应输出 Markdown 预审卡片），提供“自动打开协助（推荐）”与“手动引导（仅获取路径）”两个选择。用户确认自动打开后执行 `node scripts/cli/index.mjs setup --open`；若选择手动则执行 `node scripts/cli/index.mjs setup`；
-- **平台支持范围**：服务云 (`cloud_token.json`)、Shipwright (`shipwright_cookie.json`)、FeCI (`feci_cookie.json`)、Apollo Portal (`test_apollo_cookie.json`)、Luke 权限 (`luke_cookie.json`)、UC 组织 (`test_uc_cookie.json`)、灯塔 ARMS (`arms_api_key.json` / `arms_cookie.json`)、ES 搜索云 (`search_cookie.json`)、白鸽网关 (`baige_cookie.json`)、Dinsight、FAST (`fast_cookie.json`)、ONES 研发管理 (`ones_cookie.json`)；
+- **平台支持范围**：服务云 (`cloud_token.json`)、Shipwright (`shipwright_cookie.json`)、FeCI (`feci_cookie.json`)、Apollo Portal (`test_apollo_cookie.json`)、Luke 权限 (`luke_cookie.json`)、UC 组织 (`test_uc_cookie.json`)、灯塔 ARMS (`arms_api_key.json` / `arms_cookie.json`)、ES 搜索云 (`search_cookie.json`)、白鸽网关 (`baige_cookie.json`)、Dinsight、FAST (`fast_cookie.json`)、ONES 研发管理 (`ones_cookie.json`)、Bella OpenAPI 账单 (`bella_openapi_cookie.json`) 与调用日志 (`ait_openapi_cookie.json`)；
 - **独立中继工具**：可使用 `node scripts/credential_relay.js <targetUrl>` 单点测试与同步凭据（严禁调用任何外部自动化浏览器）。
 
 ---
@@ -209,6 +211,7 @@ flowchart TD
 - **🚀 CI 构建与测试环境工作负载自动化部署手册**：[references/ci-deploy-guide.md](references/ci-deploy-guide.md)
 - **🖥️ 测试环境可视化控制台手册（独立可剥离 UI 模块）**：[references/deploy-web-guide.md](references/deploy-web-guide.md)
 - **🧠 Dinsight 自然语言大数据探查协议手册**：[references/dinsight-query-guide.md](references/dinsight-query-guide.md)
+- **💰 Bella OpenAPI 账单、日成本与调用次数手册**：[references/bella-billing-guide.md](references/bella-billing-guide.md)
 - **🌐 通用 Chrome 浏览器操作与页面数据抓取手册**：[references/browser-guide.md](references/browser-guide.md)
 - **📋 页面操作流程沉淀与整段复用手册**：[references/page-flow-guide.md](references/page-flow-guide.md)
 - **📝 本地排查流程知识库操作与沉淀手册**：[references/local-knowledge-guide.md](references/local-knowledge-guide.md)
