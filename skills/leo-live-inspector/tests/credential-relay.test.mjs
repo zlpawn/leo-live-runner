@@ -424,3 +424,54 @@ test('CI deploy preflight gets credentials, then sends a rejected write only onc
   assert.equal(writes, 1);
   assert.equal(r.cache('cloud_token.json').cookie, 'sid=cloud-fresh');
 });
+test('Buddha FeCI dry-run fetches buddha.ke.com cookie separately and parses job URL', async () => {
+  const r = await runBusiness('feci_deploy.js', [
+    'https://buddha.ke.com/micro-fe/feci/job/8799/builds?service_id=3976',
+    '--dry-run',
+    '--json'
+  ], (req, res) => {
+    assert.equal(req.headers['x-test-target'], 'buddha.ke.com');
+    assert.equal(req.headers.cookie, 'sid=buddha-fresh');
+    if (req.url.includes('/api/job/index-inner')) {
+      jsonReply(res, 200, {
+        code: 0,
+        data: [{
+          id: 8799,
+          name: '测试',
+          git_id: '35830',
+          git_name: 'home/iot-platform-fe',
+          git_url: 'https://git.lianjia.com/home/iot-platform-fe.git',
+          branch: 'qa',
+          env_type: 0,
+          deploy_platform: 4,
+          is_active: 1,
+          is_auto_promote: 0,
+          promote_tunnels: JSON.stringify([{ env: 'test', branch: '' }])
+        }]
+      });
+    } else if (req.url.includes('/api/build/list-inner')) {
+      jsonReply(res, 200, {
+        code: 0,
+        data: {
+          total: 1,
+          list: [{ id: 1801300, branch: 'qa', status: 2, status_message: '已完成', deploy_count: 1, checkout_sha: '3e105c18' }]
+        }
+      });
+    } else if (req.url.includes('/api/deploy/list')) {
+      jsonReply(res, 200, { code: 0, data: [{ id: 1454845, build_id: 1801300, env_name: 'default', status: 2 }] });
+    } else {
+      jsonReply(res, 200, { code: 0, data: {} });
+    }
+  }, [{ ...cookie, value: 'buddha-fresh', domain: 'buddha.ke.com' }], {
+    'cloud_token.json': { cookie: 'sid=cloud-only' },
+    'feci_cookie.json': { cookie: 'sid=feci-only' }
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.reads, 1);
+  assert.equal(r.cache('buddha_cookie.json').cookie, 'sid=buddha-fresh');
+  const parsed = JSON.parse(r.stdout);
+  assert.equal(parsed.platform, 'buddha');
+  assert.equal(parsed.job.id, 8799);
+  assert.equal(parsed.execution.targetDeployEnv, 'default');
+  assert.ok(parsed.execution.candidateDeployEnvs.includes('test'));
+});

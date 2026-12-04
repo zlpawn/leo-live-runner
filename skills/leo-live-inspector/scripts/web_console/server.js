@@ -24,6 +24,7 @@ import {
   savePaodingCookie,
   saveCloudCookie,
   saveFeciCookie,
+  saveBuddhaCookie,
   saveShipwrightCookie,
   saveSearchCookie,
   saveFastCookie,
@@ -406,11 +407,18 @@ export const CREDENTIALS = [
     note: '失效表现：镜像自检查询、下发部署失败'
   },
   {
-    id: 'feci', label: 'FeCI 前端流水线', group: '构建部署',
+    id: 'feci', label: 'FeCI 前端流水线 (新青蝉)', group: '构建部署',
     file: 'feci_cookie.json', env: 'FECI_COOKIE', url: 'https://feci-next.ke.com/',
     save: header => saveFeciCookie(header),
     probe: { url: 'https://feci-next.ke.com/', init: { method: 'GET' } },
-    note: '失效表现：feci_deploy.js 触发前端构建失败'
+    note: '失效表现：feci_deploy.js 触发新青蝉构建失败'
+  },
+  {
+    id: 'buddha', label: '浮屠青蝉 FeCI (buddha.ke.com)', group: '构建部署',
+    file: 'buddha_cookie.json', env: 'BUDDHA_COOKIE', url: 'https://buddha.ke.com/',
+    save: header => saveBuddhaCookie(header),
+    probe: { url: 'https://buddha.ke.com/api/micro-fe/feci/api/user/current', init: { method: 'GET' } },
+    note: '失效表现：feci_deploy.js 触发浮屠青蝉前端构建或 env 发布失败'
   },
   {
     id: 'apollo_test', label: 'Apollo Portal（测试）', group: '配置中心',

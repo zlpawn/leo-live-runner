@@ -407,6 +407,29 @@ export function saveFeciCookie(cookieStr) {
   });
 }
 
+/**
+ * 贝壳浮屠前端 CI/CD 平台 (Buddha / 老青蝉: buddha.ke.com) Cookie 凭证
+ */
+export function loadBuddhaCookie() {
+  return loadCookie({
+    envVar: 'BUDDHA_COOKIE',
+    jsonFileName: 'buddha_cookie.json',
+    targetUrl: 'https://buddha.ke.com/',
+    downloadCandidates: [
+      'cookies-buddha.ke.com.txt',
+      'cookies-buddha.txt',
+      'cookies.txt'
+    ]
+  });
+}
+
+export function saveBuddhaCookie(cookieStr) {
+  return saveCookie({
+    jsonFileName: 'buddha_cookie.json',
+    cookieStr
+  });
+}
+
 
 export function loadShipwrightCookie() {
   return loadCookie({envVar:'SHIPWRIGHT_COOKIE', jsonFileName:'shipwright_cookie.json',

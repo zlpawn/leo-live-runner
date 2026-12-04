@@ -176,26 +176,51 @@ AI 后台执行 `node scripts/ci_deploy.js [serviceId] [options]`：
 
 ---
 
-## 🌐 七、前端微服务通用构建与服务云交付引擎 (`scripts/feci_deploy.js`)
+## 🌐 七、前端微服务通用构建与发布双引擎 (`scripts/feci_deploy.js`)
 
-全面支持贝壳全量前端微服务（IOT、JZ、ZK、HT 等所有技术栈）的自动化 FeCI 构建、服务云工作负载容器更新与 CDN 静态资源同步：
+全面支持贝壳全量前端微服务（IOT、JZ、ZK、HT 等所有技术栈）的**双引擎自动化构建与测试环境发布**：
+- **引擎 A — 浮屠老青蝉 (`buddha.ke.com/micro-fe/feci`)**：支持 Git 仓库自动检索、直接贴页面 URL（如 `https://buddha.ke.com/micro-fe/feci/job/8799/builds?service_id=3976`）、**push 自动构建智能认领（避免重复打包）**、手动/按 commitId 创建构建、`env发布`（简易发布 / 大禹发布 / 多环境）以及构建与发布日志抓取；
+- **引擎 B — 新青蝉 (`feci-next.ke.com`) + 服务云交付中心**：支持 FeCI 流水线构建、服务云工作负载容器更新与 CDN 静态资源同步。
 
 ### 1. CLI 参数与选项
 | 参数/选项 | 简写 | 默认值 | 说明 |
 | :--- | :--- | :--- | :--- |
-| `[appName\|jobId]` | - | 自动识别 | 目标前端项目名 (如 `smart-customer-service-fe`, `iot-platform-fe`) 或 FeCI 任务 ID (如 `1282`)，未提供时自动从本地 Git 仓库识别 |
-| `--branch` | `-b` | 自动提取 | 构建的代码分支，默认读取本地当前 Git 分支 (`master`, `feat/xxx`) |
-| `--env` | `-e` | `test` | 目标发布环境类型（默认: `test`，严格拦截生产环境 `prod` / `online`） |
-| `--deploy-only` | - | `false` | **纯部署模式**：跳过 FeCI 代码构建，直接选取最近构建产物下发服务云测试工作负载与 CDN 发布 |
-| `--ci-only` | - | `false` | **纯构建模式**：仅执行 FeCI 流水线构建与产物归档，不触发服务云工作负载部署 |
-| `--search` | `-s` | `null` | 搜索 FeCI 平台上的所有任务与流水线 (如 `-s "customer-service"`) |
-| `--list` | `-l` | `false` | 查看该任务最近的历史构建记录与触发人、耗时 |
-| `--dry-run` | - | `false` | 安全预检模式，仅打印任务名称、代码仓库、构建环境与分支，不触发实际构建与部署 |
-| `--set-cookie` | - | - | 保存更新 FeCI 平台 (`feci-next.ke.com`) 独立 Session Cookie 凭证 |
-| `--set-cloud-cookie` | - | - | 保存更新服务云平台 (`cloud.intra.ke.com`) 统一 Session Cookie 凭证 |
+| `[appName\|jobId\|buddhaUrl]` | - | 自动识别 | 目标前端项目名 (如 `iot-platform-fe`, `smart-customer-service-fe`)、任务 ID、`buddha:<jobId>` 或完整浮屠青蝉页面 URL；未提供时自动从本地 Git 仓库识别 |
+| `--platform` | - | `auto` | 引擎模式：`auto`（URL/缓存自动路由，新青蝉未命中自动回退浮屠青蝉）\| `buddha`（强制浮屠老青蝉）\| `next`（强制新青蝉） |
+| `--branch` | `-b` | 自动提取 | 构建的代码分支（本地目录匹配该仓库时自动提取当前 Git 分支，否则默认取 Job 配置分支如 `qa`） |
+| `--env` | `-e` | `test` | 目标环境类型（默认: `test`，支持 `preview`/`staging`，写操作严格拦截 `prod`/`online` 及 `env_type=1` 生产 Job） |
+| `--deploy-env` | - | 自动推导 | **[Buddha]** `env发布` 目标环境名（如 `default`、`test`）；默认优先参考最近一次成功发布的环境名，其次读取 `promote_tunnels`/`rancher_configs` |
+| `--build-id` | - | `null` | **[Buddha]** 指定已有 `buildId`（配合 `--deploy-only` 直接发布历史/自动构建包，或配合 `--logs` 查日志） |
+| `--commit` | - | `null` | **[Buddha]** 基于指定 `commitId` 创建或认领构建 |
+| `--adopt` / `--force-build` | - | 智能认领 | **[Buddha]** 当 Job 开启自动构建（`is_active=1`）且目标分支匹配时，默认按本地 HEAD commit 认领 webhook 自动构建（避免重复打包）；`--force-build` 强制新建 |
+| `--webhook-wait` | - | `15` | **[Buddha]** 自动构建模式下等待 GitLab webhook 触发记录出现的秒数，超时自动兜底手动触发构建 |
+| `--deploy-only` | - | `false` | **纯部署模式**：跳过构建，直接将最新（或 `--build-id` 指定）已完成产物下发 env 发布 / 服务云部署 |
+| `--ci-only` / `--build-only` | - | `false` | **纯构建模式**：仅执行构建并轮询完成，不触发后续环境部署 |
+| `--search` | `-s` | `null` | 搜索平台任务（加 `--platform buddha` 检索浮屠青蝉 Git 仓库及名下全部 Job） |
+| `--list` | `-l` | `false` | 查看历史构建记录（含自动/手动标记、发布状态、耗时与测试环境最新发布） |
+| `--logs [buildId]` | - | `false` | **[Buddha]** 拉取指定或最新构建的构建日志及最近一次 `env发布` 日志 |
+| `--dry-run` | - | `false` | **阶段 1 安全预检**：打印仓库、Job、自动构建/发布开关、认领命中情况与发布环境，零写操作 |
+| `--json` | - | `false` | 输出结构化 JSON 便于程序与 AI 解析 |
+| `--set-buddha-cookie` | - | - | 保存浮屠青蝉 (`buddha.ke.com`) Cookie 至 `~/.shrimp/skills/live-inspector/buddha_cookie.json` |
+| `--set-cookie` | - | - | 保存新青蝉 (`feci-next.ke.com`) Cookie 至 `~/.shrimp/skills/live-inspector/feci_cookie.json` |
+| `--set-cloud-cookie` | - | - | 保存服务云 (`cloud.intra.ke.com`) Cookie 至 `~/.shrimp/skills/live-inspector/cloud_token.json` |
 
-### 2. 零硬编码与跨工程全流程闭环
-1. **自动感知**：任意前端工程根目录下执行 `node scripts/feci_deploy.js`，自动识别当前工程与 Git 分支；
-2. **动态嗅探**：通过 FeCI 官方 API（`GET /api/job/list`）动态匹配代码仓库与项目名推导流水线 Job ID；
-3. **构建联动交付**：构建成功后，自动直连服务云交付中心（`PUT /apis/cloud-application/app/:serviceId/virtual-service/delivery`），一键更新测试工作负载容器镜像并同步 CDN 静态资源；
-4. **本地自学习**：探测验通后自动持久化到 `~/.shrimp/skills/live-inspector/feci_catalog.json`，实现越用越快、全公司前端工程通用。
+### 2. 浮屠青蝉 (`buddha.ke.com`) 底层逆向 API 协议速查
+- **按仓库名检索 Git 项目**：`GET https://buddha.ke.com/api/micro-fe/feci/api/git/project/list?search=<repo>`
+- **按 `git_id` 列出全部青蝉任务**：`GET https://buddha.ke.com/api/feci/jobs-by-git?all=true&git_id=<git_id>`
+- **任务详情**：`GET https://buddha.ke.com/api/micro-fe/feci/api/job/index-inner?id=<job_id>`
+- **构建列表 / 详情 / 日志**：
+  - `GET /api/micro-fe/feci/api/build/list-inner?job_id=<id>&page_size=10&page=0&with_deploy_info=true&filter_branch=`
+  - `GET /api/micro-fe/feci/api/build/index-inner?id=<build_id>`（`status=2` 已完成，`status=3` 失败）
+  - `GET /api/micro-fe/feci/api/build/buildLog?id=<build_id>`
+- **创建构建**：`POST /api/micro-fe/feci/api/build/create`（Body：`{ job_id, git_id, branch, commit_id, custom_env_name, muti_env_map_string }`）
+- **触发 env 发布 / 查发布记录 / 查发布日志**：
+  - `POST /api/micro-fe/feci/api/build/deploy`（Body：`{ id, job_id, env, domain, is_divide_block, env_type, kegate_env_type, branch, deploy_platform, ... }`）
+  - `GET /api/micro-fe/feci/api/deploy/list?build_id=<build_id>`（`status=2` 已完成）
+  - `GET /api/micro-fe/feci/api/deploy/log?id=<deploy_id>`
+
+### 3. 零硬编码与跨工程全流程闭环
+1. **自动感知**：任意前端工程根目录下执行 `node scripts/feci_deploy.js --dry-run`（或直接贴浮屠青蝉 URL），自动识别仓库、Job 与当前分支；
+2. **智能认领（Push `qa` 自动构建不重复打包）**：若目标 Job 开启了自动构建（`is_active=1`）但未开启自动发布（`is_auto_promote=0`），脚本按 commit SHA 自动认领 webhook 触发的构建并等待完成，随后自动补齐 `env发布`；
+3. **两阶段安全门禁**：先 `--dry-run` 预检并经用户确认后再去掉 `--dry-run` 正式执行；生产任务（`env_type=1` / `deploy_platform=1` / `--env prod`）代码级硬拦截；
+4. **本地自学习**：探测验通后自动持久化 `platform`、`jobId`、`gitId`、`serviceId` 到 `~/.shrimp/skills/live-inspector/feci_catalog.json`，实现越用越快、全公司前端工程通用。

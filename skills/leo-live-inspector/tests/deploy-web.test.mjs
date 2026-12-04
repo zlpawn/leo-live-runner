@@ -64,11 +64,14 @@ test('qa_merge: listUniversalProjects aggregates all catalog services beyond har
   assert.ok(scs && scs.ci);
 });
 
-test('web_console: CREDENTIALS includes 18 items including ONES', () => {
-  assert.equal(CREDENTIALS.length, 18);
+test('web_console: CREDENTIALS includes 19 items including ONES and Buddha FeCI', () => {
+  assert.equal(CREDENTIALS.length, 19);
   const ones = CREDENTIALS.find(c => c.id === 'ones');
   assert.ok(ones);
   assert.equal(ones.file, 'ones_cookie.json');
+  const buddha = CREDENTIALS.find(c => c.id === 'buddha');
+  assert.ok(buddha);
+  assert.equal(buddha.file, 'buddha_cookie.json');
 });
 
 test('web_console: isValidJobId blocks path traversal', () => {
